@@ -1,0 +1,56 @@
+name: Actualizar vacantes MEP
+
+on:
+  schedule:
+    - cron: "0 13 * * *"   # 13:00 UTC = 7:00 a.m. hora de Costa Rica
+  workflow_dispatch:        # botón "Run workflow" (sirve desde el teléfono)
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Extraer vacantes
+        run: python scraper_vacantes_mep_v2.py --headless --salida vacantes.xlsx
+
+      - name: Generar página
+        run: |
+          mkdir -p site
+          python generar_web.py vacantes.xlsx --salida site/index.html --no-abrir
+          cp vacantes.xlsx site/vacantes.xlsx
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
